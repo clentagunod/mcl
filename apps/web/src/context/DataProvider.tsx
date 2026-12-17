@@ -5,7 +5,8 @@ import { buildClientRows } from '../lib/loan';
 import { completeClientRecords, subscribeClients } from '../services/clients';
 import { subscribeCollectors } from '../services/collectors';
 import { subscribeHolidays } from '../services/holidays';
-import { subscribePayments } from '../services/payments';
+import { usePaymentFeeds } from '../hooks/usePaymentFeeds';
+import { planPaymentScope, planScopes } from '../lib/payment-scope';
 import { DataContext, type DataContextValue } from './DataContext';
 import { useSettings } from './SettingsContext';
 import { describeError } from '../lib/errors';
@@ -16,10 +17,14 @@ import { describeError } from '../lib/errors';
  */
 export function DataProvider({ children }: { children: ReactNode }) {
   const clients = useSubscription(subscribeClients);
-  const payments = useSubscription(subscribePayments);
   const collectors = useSubscription(subscribeCollectors);
   const holidays = useSubscription(subscribeHolidays);
   const today = useToday();
+  // Payments are scoped by the clients' current loans, so wait for the client list
+  // rather than opening a provisional query that would be billed twice.
+  const paymentPlan = useMemo(() => (clients.loading ? null : planPaymentScope(clients.data, today)), [clients.loading, clients.data, today]);
+  const paymentScopes = useMemo(() => paymentPlan && planScopes(paymentPlan), [paymentPlan]);
+  const payments = usePaymentFeeds(paymentScopes);
   const settingsState = useSettings();
   const completed = useRef(false);
   const [completionError, setCompletionError] = useState<string | null>(null);
@@ -50,6 +55,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
     () => ({
       clients: clients.data,
       payments: activePayments,
+      paymentsSince: paymentPlan?.since,
       collectors: collectors.data,
       holidays: holidays.data,
       rows,
@@ -58,7 +64,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       error: clients.error ?? payments.error ?? collectors.error ?? holidays.error ?? settingsState.error ?? completionError
         ?? (clients.fresh && payments.fresh && collectors.fresh && holidays.fresh ? null : 'Displayed records are awaiting server confirmation. Payment entry and renewals require confirmed live data.'),
     }),
-    [clients, payments, activePayments, collectors, holidays, rows, today, completionError, settingsState.loading, settingsState.error],
+    [clients, payments, activePayments, paymentPlan, collectors, holidays, rows, today, completionError, settingsState.loading, settingsState.error],
   );
 
   return <DataContext.Provider value={value}>{children}</DataContext.Provider>;

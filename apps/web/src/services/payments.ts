@@ -6,12 +6,22 @@ import { subscribeToQuery, type Subscribe } from './subscribe';
 import { readQueryDocuments, requireAdmin } from './firestore-admin';
 import { isCurrentLoanPayment, loanId } from '../lib/loan-cycle';
 import { isISODate } from '../lib/dates';
+import type { PaymentScope } from '../lib/payment-scope';
 import { isMoney, round2, sumAmounts } from '../lib/money';
 
 const paymentsCollection = collection(db, 'payments');
 
-export const subscribePayments: Subscribe<Payment> = (onData, onError) =>
-  subscribeToQuery(paymentsCollection, paymentFromDoc, onData, onError);
+/** Listening to the whole collection would be billed for every receipt ever recorded. */
+function paymentQuery(scope: PaymentScope) {
+  if ('since' in scope) return query(paymentsCollection, where('paymentDate', '>=', scope.since));
+  if ('clientId' in scope) return query(paymentsCollection, where('clientId', '==', scope.clientId));
+  return query(paymentsCollection, where('paymentDate', '==', scope.date));
+}
+
+/** Scope is the trailing argument so this keeps the `Subscribe` call shape. */
+export function subscribePayments(onData: Parameters<Subscribe<Payment>>[0], onError: Parameters<Subscribe<Payment>>[1], scope: PaymentScope) {
+  return subscribeToQuery(paymentQuery(scope), paymentFromDoc, onData, onError);
+}
 
 /**
  * Records a principal repayment. The Android collector app writes the same document shape

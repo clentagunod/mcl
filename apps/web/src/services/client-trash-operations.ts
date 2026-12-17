@@ -117,19 +117,24 @@ export async function mutateTrashEntry(operation: TrashOperation, entry: TrashEn
   }
 }
 
-/** Bounded, server-confirmed cleanup; the next pass handles any remaining clients. */
-export async function purgeExpiredClientTrash(signal?: AbortSignal): Promise<void> {
+const PURGE_BATCH = 25;
+
+/**
+ * Bounded, server-confirmed cleanup; the next pass handles any remaining clients.
+ * Resolves `true` when a batch was full, i.e. more entries may still be waiting.
+ */
+export async function purgeExpiredClientTrash(signal?: AbortSignal): Promise<boolean> {
   const policy = await getDocFromServer(doc(db, 'settings/Configurations/elements/trashPolicy'));
   const days = policy.data()?.autoDeleteDays;
   const trash = collection(db, 'clientTrash');
-  const pending = await getDocsFromServer(query(trash, where('status', '==', 'purging'), limit(25)));
+  const pending = await getDocsFromServer(query(trash, where('status', '==', 'purging'), limit(PURGE_BATCH)));
   const expired = [3, 7, 30].includes(days)
-    ? await getDocsFromServer(query(trash, where('deletedAt', '<=', Timestamp.fromMillis(Date.now() - days * 86_400_000)), limit(25)))
+    ? await getDocsFromServer(query(trash, where('deletedAt', '<=', Timestamp.fromMillis(Date.now() - days * 86_400_000)), limit(PURGE_BATCH)))
     : null;
   const candidates = new Map([...pending.docs, ...(expired?.docs ?? [])].map(document => [document.id, document]));
   let failure: unknown;
   for (const document of candidates.values()) {
-    if (signal?.aborted) return;
+    if (signal?.aborted) return false;
     const data = document.data();
     try {
       await mutateTrashEntry('purge', { id: document.id, trashId: data.trashId },
@@ -137,4 +142,5 @@ export async function purgeExpiredClientTrash(signal?: AbortSignal): Promise<voi
     } catch (error) { failure ??= error; }
   }
   if (failure) throw failure;
+  return pending.size === PURGE_BATCH || expired?.size === PURGE_BATCH;
 }

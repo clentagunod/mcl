@@ -13,6 +13,8 @@ import { useAuth } from '../context/AuthContext';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { useStudioDrafts } from '../hooks/useStudioDrafts';
 import { usePrintImageCanvas } from '../hooks/usePrintImageCanvas';
+import { usePaymentFeeds } from '../hooks/usePaymentFeeds';
+import type { PaymentScope } from '../lib/payment-scope';
 import { describeError } from '../lib/errors';
 import { printableTitles, renderPrintDocument, type PrintJob } from '../lib/print-renderer';
 import { fullClientName, paperDimensions, summaryClientName, summaryClients } from '../lib/printables';
@@ -23,6 +25,7 @@ import type { Client } from '../types';
 import './print-studio.css';
 
 const kinds: PrintableKind[] = ['index', 'promissory', 'summary'];
+const NO_SCOPES: PaymentScope[] = [];
 interface ViewOptions { zoom: number; grid: boolean; ruler: boolean; fit?: 'page' | 'width' }
 const initialViews: Record<PrintableKind, ViewOptions> = {
   index: { zoom: 75, grid: false, ruler: true }, promissory: { zoom: 75, grid: false, ruler: true }, summary: { zoom: 75, grid: false, ruler: true },
@@ -30,7 +33,7 @@ const initialViews: Record<PrintableKind, ViewOptions> = {
 
 export default function PrintStudioPage({ standalone = false }: { standalone?: boolean }) {
   const { user, signOut } = useAuth();
-  const { clients, payments, holidays, today, loading, error: dataError } = useData();
+  const { clients, payments: livePayments, paymentsSince, holidays, today, loading, error: liveError } = useData();
   const { settings, loading: settingsLoading, error: settingsError } = useSettings();
   const [params] = useSearchParams();
   const [kind, setKind] = useState<PrintableKind>('index');
@@ -76,6 +79,20 @@ export default function PrintStudioPage({ standalone = false }: { standalone?: b
 
   const sortedClients = useMemo(() => [...clients].sort((a, b) => summaryClientName(a).localeCompare(summaryClientName(b))), [clients]);
   const date = summaryDate || today;
+  // Live payments start at `paymentsSince` (see lib/payment-scope.ts). A Daily Summary for
+  // an older date needs that day's receipts from every loan cycle, read only while shown.
+  const olderSummaryDay = kind === 'summary' && !!paymentsSince && isISODate(date) && date < paymentsSince;
+  const dayFeed = usePaymentFeeds(olderSummaryDay ? [{ date } satisfies PaymentScope] : NO_SCOPES);
+  const payments = useMemo(() => {
+    if (!dayFeed.data.length) return livePayments;
+    const ids = new Set(clients.map(client => client.id));
+    const byId = new Map(livePayments.map(payment => [payment.id, payment]));
+    for (const payment of dayFeed.data) if (ids.has(payment.clientId)) byId.set(payment.id, payment);
+    return [...byId.values()];
+  }, [livePayments, dayFeed.data, clients]);
+  const dataError = liveError ?? dayFeed.error;
+  // Print only once that day's receipts are confirmed by the server.
+  const dayPending = olderSummaryDay && !dayFeed.fresh;
   const availableClients = useMemo(() => kind === 'summary'
     ? summaryClients(sortedClients, payments, date, settings.summary.onlyClientsWithPayments)
     : sortedClients, [kind, sortedClients, payments, date, settings.summary.onlyClientsWithPayments]);
@@ -108,7 +125,7 @@ export default function PrintStudioPage({ standalone = false }: { standalone?: b
   const dimensions = paperDimensions(layoutValid ? layout : settings.studio[kind], kind, Math.max(45, ...selected.map(client => client.loanTermDays)));
   const previewReady = measured?.source === source && !!source;
   const missingNumbers = selected.some(client => !client.transactionNumber || !client.clientNumber);
-  const blocked = busy || uploading || loading || settingsLoading || !!settingsError || !!dataError || !layoutValid || !isISODate(date) || !source || !selected.length || missingNumbers;
+  const blocked = busy || uploading || loading || dayPending || settingsLoading || !!settingsError || !!dataError || !layoutValid || !isISODate(date) || !source || !selected.length || missingNumbers;
   const visibleImages = printableImages.filter(image => selectedIds.includes(image.clientId));
   const selectedImage = visibleImages.find(image => image.id === selectedImageId);
   useEffect(() => { setActivePage(page => Math.min(page, Math.max(1, rendered.pages))); }, [rendered.pages]);
@@ -254,7 +271,7 @@ export default function PrintStudioPage({ standalone = false }: { standalone?: b
     {!ribbonCollapsed && <PrintStudioRibbon kind={kind} tab={ribbon} printing={isPrinting} layout={layout} presentation={draft.presentation} busy={busy || uploading} canEdit={!!clientToEdit && !dataError && !settingsError} canUndo={studio.canUndo} canRedo={studio.canRedo} includeIdPage={effectiveSettings.promissory.includeIdPage} allowIdPage={settings.promissory.includeIdPage} date={date} today={today} grid={view.grid} ruler={view.ruler} showClients={showClients}
       onLayout={changeLayout} onPresentation={patch => studio.change(previous => ({ ...previous, presentation: { ...previous.presentation, ...patch } }))} onIdPage={enabled => studio.change(previous => ({ ...previous, includeIdPage: enabled }))} onDate={setSummaryDate} onGrid={grid => changeView({ grid })} onRuler={ruler => changeView({ ruler })} onClients={toggleClients} onFit={fitWidth} onFitPage={fitPage} onActualSize={() => changeView({ zoom: 100 })} onUndo={studio.undo} onRedo={studio.redo} onReset={reset} onEdit={() => setEditingClient(clientToEdit)} onId={() => idInput.current?.click()} onSignature={() => signatureInput.current?.click()} />}
         {effectiveSettings.promissory.includeIdPage && <input ref={idInput} type="file" accept="image/png,image/jpeg,image/webp" aria-label="ID image file" className="editor-file-input" onChange={event => { const file = event.target.files?.[0]; event.target.value = ''; void upload(file, 'id'); }} />}<input ref={signatureInput} type="file" accept="image/png,image/jpeg,image/webp" aria-label="E-signature file" className="editor-file-input" onChange={event => { const file = event.target.files?.[0]; event.target.value = ''; void upload(file, 'signature'); }} />
-    <div className="editor-notices" aria-live="polite">{dataError && <p className="alert alert-error" role="alert">{dataError}</p>}{settingsError && <p className="alert alert-error" role="alert">{settingsError}</p>}{!layoutValid && <p className="alert alert-error" role="alert">Paper dimensions must be 70–600 mm, margins 0–30 mm and font size 6–18 pt.</p>}{missingNumbers && <p className="alert alert-warning" role="status">Client numbers are being completed. Use “Complete existing client records” in Settings if this persists.</p>}{rendered.error && <p className="alert alert-error" role="alert">{rendered.error}</p>}{previewReady && measured?.overflow && <p className="alert alert-warning" role="alert">{kind === 'index' ? 'Some index-card content exceeds its third of the velum sheet. Reduce the font or margins, or shorten template text before printing.' : 'Some content exceeds the selected paper size. Increase the paper size, reduce the font or margins, or shorten template text before printing.'}</p>}{error && <p className="alert alert-error" role="alert">{error}</p>}{notice && <p className="alert alert-info" role="status">{notice}<button type="button" className="editor-notice-dismiss" aria-label="Dismiss notification" onClick={() => setNotice('')}><Icon name="close" size={14} /></button></p>}</div>
+    <div className="editor-notices" aria-live="polite">{dataError && <p className="alert alert-error" role="alert">{dataError}</p>}{dayPending && !dataError && <p className="alert alert-info" role="status">Loading receipts for this collection date…</p>}{settingsError && <p className="alert alert-error" role="alert">{settingsError}</p>}{!layoutValid && <p className="alert alert-error" role="alert">Paper dimensions must be 70–600 mm, margins 0–30 mm and font size 6–18 pt.</p>}{missingNumbers && <p className="alert alert-warning" role="status">Client numbers are being completed. Use “Complete existing client records” in Settings if this persists.</p>}{rendered.error && <p className="alert alert-error" role="alert">{rendered.error}</p>}{previewReady && measured?.overflow && <p className="alert alert-warning" role="alert">{kind === 'index' ? 'Some index-card content exceeds its third of the velum sheet. Reduce the font or margins, or shorten template text before printing.' : 'Some content exceeds the selected paper size. Increase the paper size, reduce the font or margins, or shorten template text before printing.'}</p>}{error && <p className="alert alert-error" role="alert">{error}</p>}{notice && <p className="alert alert-info" role="status">{notice}<button type="button" className="editor-notice-dismiss" aria-label="Dismiss notification" onClick={() => setNotice('')}><Icon name="close" size={14} /></button></p>}</div>
     <div id="print-panel" role="tabpanel" aria-labelledby={`tab-${kind}`} className={`editor-body${showClients ? '' : ' editor-clients-hidden'}${kind === 'promissory' && isPrinting && showPictures ? ' editor-with-inspector' : ''}`}>
       {showClients && <aside id="editor-clients-pane" className="editor-clients" aria-label="Client selection"><div className="editor-panel-heading"><h2>Clients</h2><span>{selected.length} selected</span>{standalone && <button type="button" className="editor-panel-close" aria-label="Close clients panel" onClick={() => setShowClients(false)}><Icon name="close" size={16} /></button>}</div><ClientPrintSearch clients={availableClients} selectedIds={selectedIds} bulk={selection.bulk} onChange={setSelection} /><p className="editor-help">{kind === 'summary' ? settings.summary.onlyClientsWithPayments ? 'Only clients with payments on the collection date are shown. The total covers selected clients.' : 'The total covers selected clients. Collections from every collector are retained.' : kind === 'index' ? 'Sequential paying days follow recorded payments. Due dates follow the saved loan schedule.' : 'Empty co-maker fields print as N/A. Edit note information to update saved client details.'}</p></aside>}
       {standalone && narrow && (showClients || (showPictures && kind === 'promissory' && isPrinting)) && <button type="button" className="editor-panel-backdrop" aria-label="Close side panel" onClick={() => { setShowClients(false); setShowPictures(false); }} />}
