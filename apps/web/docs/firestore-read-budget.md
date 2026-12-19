@@ -59,7 +59,9 @@ Code: `src/lib/payment-sync.ts` (the engine; pure, unit-tested),
 - **What is cached.** The same payments the workspace showed before
   (`lib/payment-scope.ts`): every receipt dated on or after `since`, plus the full history
   of up to 25 long-running clients. The cache is stored in IndexedDB, one database per
-  browser and Firebase project, shared by every tab.
+  browser and Firebase project, shared by every tab. Android collectors use a separate
+  database (`useSyncedPayments`' `store` option), because their cache never applies
+  receipt deletions.
 - **First visit.** One full download of that scope, the same cost as one page load used
   to be.
 - **After that.** Three small listeners read only what changed after the cache's
@@ -119,8 +121,8 @@ every open tab of that browser, including the login page:
 - it stops Firestore traffic until the reset.
 
 The notice stays through reloads until the reset. It resumes automatically a minute after
-the reset; **Try again** clears it at once. The Android app records the freeze but does not
-show the notice yet (see `apps/android/CLAUDE.md`).
+the reset; **Try again** clears it at once. The Android app shows the same notice
+(`apps/android/mobile/src/QuotaFreeze.tsx`).
 
 ## Rules of thumb for new code
 

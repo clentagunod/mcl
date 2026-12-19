@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { describeError } from '../lib/errors';
-import { PaymentSync, type PaymentSyncState } from '../lib/payment-sync';
+import { PaymentSync, type PaymentSyncState, type SyncStore } from '../lib/payment-sync';
 import type { PaymentScopePlan } from '../lib/payment-scope';
 import { firestorePaymentRemote } from '../services/payment-sync-remote';
 import { paymentSyncStore } from '../services/payment-sync-store';
@@ -27,10 +27,13 @@ const INITIAL: PaymentSyncState = {
  * (lib/payment-sync.ts). `plan === null` means "not ready yet": loading, nothing is read.
  * `knownClientIds` lets the cache drop receipts removed by Trash purges cheaply.
  * Pass `tombstones: false` for collectors, who cannot read receipt deletions.
+ * `store` replaces this browser's shared cache (`paymentSyncStore()`) and must be a stable
+ * instance. A cache built with `tombstones: false` never applied receipt deletions, so it
+ * needs its own store: a session that tracks deletions must never adopt it.
  */
 export function useSyncedPayments(
   plan: PaymentScopePlan | null,
-  { knownClientIds, tombstones = true }: { knownClientIds?: readonly string[]; tombstones?: boolean } = {},
+  { knownClientIds, tombstones = true, store }: { knownClientIds?: readonly string[]; tombstones?: boolean; store?: SyncStore } = {},
 ): SyncedPaymentsState {
   const engine = useRef<PaymentSync | null>(null);
   const latest = useRef({ plan, knownClientIds });
@@ -38,7 +41,7 @@ export function useSyncedPayments(
   const [state, setState] = useState<PaymentSyncState>(INITIAL);
 
   useEffect(() => {
-    const sync = new PaymentSync({ remote: firestorePaymentRemote, store: paymentSyncStore(), tombstones });
+    const sync = new PaymentSync({ remote: firestorePaymentRemote, store: store ?? paymentSyncStore(), tombstones });
     engine.current = sync;
     const unsubscribe = sync.subscribe(setState);
     if (latest.current.knownClientIds) sync.setKnownClients(latest.current.knownClientIds);
@@ -56,7 +59,7 @@ export function useSyncedPayments(
       sync.stop();
       if (engine.current === sync) engine.current = null;
     };
-  }, [tombstones]);
+  }, [tombstones, store]);
 
   // A string identity, so a new-but-equal plan changes nothing.
   const planKey = plan ? JSON.stringify([plan.since, plan.fullHistoryClientIds]) : null;
