@@ -558,6 +558,10 @@ describe('Spark receipts and permissions', () => {
     const saved = await service.readPayment('settlement');
     expect(saved).toMatchObject({ ...correction, id: expected.id, collectorId: 'collector', collectorName: 'Collector' });
     expect(saved.createdAt?.getTime()).toBe(expected.createdAt?.getTime());
+    // Other devices' payment caches download corrections by this server time (lib/payment-sync.ts).
+    const stamped = (await getDoc(doc(service.db, 'payments/settlement'))).data()?.updatedAt;
+    expect(stamped).toBeInstanceOf(Timestamp);
+    expect(stamped.toMillis()).toBeGreaterThanOrEqual(saved.createdAt!.getTime());
     expect((await getDocs(collection(service.db, 'payments'))).size).toBe(1);
     await expect(service.updatePayment('settlement', { ...correction, amount: 10999 }, expected)).rejects.toThrow('changed');
     await service.addPayment({ clientId: 'c', amount: 250, paymentDate: '2026-10-22', collectorId: uid, collectorName: uid, notes: '' }, 'other');

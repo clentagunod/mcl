@@ -60,11 +60,12 @@ describe('administrator receipt corrections', () => {
   }
   const correction = { amount: 150, paymentDate: '2026-10-30', notes: 'Corrected collection' };
 
-  it('edits the receipt in place and preserves original attribution and timestamp', async () => {
+  it('edits the receipt in place, preserves original attribution and timestamp, and stamps the change', async () => {
     const expected = seed();
     await updatePayment('receipt', correction, expected);
+    // updatedAt lets other devices' payment caches download this correction.
     expect(fake.documents.get('payments/receipt')).toEqual({
-      ...input, collectorId: 'collector', collectorName: 'Original collector', createdAt: timestamp, ...correction,
+      ...input, collectorId: 'collector', collectorName: 'Original collector', createdAt: timestamp, ...correction, updatedAt: 'SERVER_TIME',
     });
     expect(fake.documents.size).toBe(2);
   });

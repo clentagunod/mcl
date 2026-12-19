@@ -603,6 +603,36 @@ legend {
   margin-top: 0.5rem;
 }
 
+/* ---------- Free-tier freeze (components/QuotaFreeze.tsx) ---------- */
+
+.quota-freeze {
+  width: min(520px, calc(100vw - 2rem));
+  border-top: 4px solid var(--pending-text);
+}
+.quota-freeze::backdrop {
+  background: rgba(15, 22, 33, 0.78);
+  backdrop-filter: blur(3px);
+}
+.quota-freeze h2 { margin: 0 0 .75rem; }
+.quota-freeze p { margin: 0 0 .75rem; line-height: 1.6; }
+.quota-freeze-badge {
+  display: inline-block;
+  padding: .15rem .6rem;
+  border-radius: 999px;
+  background: var(--pending-bg);
+  color: var(--pending-text);
+  font-size: .75rem;
+  font-weight: 600;
+  letter-spacing: .02em;
+}
+.quota-freeze-reset {
+  padding: .65rem .85rem;
+  border-radius: var(--radius);
+  background: var(--surface-alt);
+}
+.quota-freeze-countdown { display: block; margin-top: .15rem; color: var(--muted); }
+.quota-freeze-note { color: var(--muted); font-size: .8rem; }
+
 .summary-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));

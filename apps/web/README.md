@@ -13,6 +13,10 @@ Admin-only loan renewal and cycle isolation are covered in the
 [renewal guide](./docs/renewals.md). Publish the rules and website to enable changes.
 Android must send loanId before servicing renewed borrowers.
 
+Firestore reads are budgeted: each browser caches payments and reads only what changed,
+and a used-up daily quota freezes the workspace with a notice until the reset. See the
+[Firestore read budget](./docs/firestore-read-budget.md) before adding listeners or queries.
+
 ## 1. One-time Firebase setup
 
 1. In the [Firebase Console](https://console.firebase.google.com), create a project (or use your existing one).
@@ -212,8 +216,10 @@ publishing the updated web build. Android files remain unchanged.
   **Deactivate** when someone leaves; it is reversible.
 - Account **email and password** cannot be edited from the website (that needs a trusted server). Use
   **Reset password**, which emails the account holder a reset link, so use real, reachable emails.
-- Payments are loaded into the browser to compute balances. Firestore's Spark read/write quotas
-  still apply. Aggregate balance and repayment-history checks run in the web services; rules
+- Payments are cached in each browser to compute balances, and only changes are read after
+  the first visit ([Firestore read budget](./docs/firestore-read-budget.md)). Firestore's Spark
+  quotas still apply; when one is used up, every tab shows a freeze notice until the daily
+  reset at midnight Pacific time (3–4 PM Philippine time). Aggregate balance and repayment-history checks run in the web services; rules
   enforce roles, field validation, loan-cycle boundaries, and paired changes. Browser transactions
   cannot lock queries against new matching receipts from another writer, so this configuration
   does not guarantee global overpayment prevention across simultaneous devices.

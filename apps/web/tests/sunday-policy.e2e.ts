@@ -32,6 +32,15 @@ test.beforeEach(async ({ page }) => {
     export async function updateClient() { throw new Error('Not used by the Sunday-policy fixture'); }
   ` }));
   await page.route('**/src/services/payments.ts', route => route.fulfill({ contentType: 'text/javascript', body: 'export function subscribePayments(onData) { onData([]); return () => {}; }' }));
+  // The workspace payment cache (lib/payment-sync.ts): an empty, server-confirmed ledger.
+  await page.route('**/src/services/payment-sync-remote.ts', route => route.fulfill({ contentType: 'text/javascript', body: `
+    const confirm = (next, snapshot) => { setTimeout(() => next(snapshot), 0); return () => {}; };
+    export function toSyncRecord() { throw new Error('Not used by the Sunday-policy fixture'); }
+    export const firestorePaymentRemote = {
+      fetch: async () => [], count: async () => 0,
+      listen: (_feed, _after, next) => confirm(next, { fromCache: false, records: [] }),
+      listenDeletions: (_after, next) => confirm(next, { fromCache: false, deletions: [] }),
+    };` }));
   await page.route('**/src/services/collectors.ts', route => route.fulfill({ contentType: 'text/javascript', body: 'export function subscribeCollectors(onData) { onData([]); return () => {}; }' }));
   await page.route('**/src/services/holidays.ts', route => route.fulfill({ contentType: 'text/javascript', body: `export function subscribeHolidays(onData) { onData([{ date: '2026-10-05', name: 'Registered holiday' }]); return () => {}; }` }));
 });

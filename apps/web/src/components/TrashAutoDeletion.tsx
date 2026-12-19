@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useSettings } from '../context/SettingsContext';
 import { describeError } from '../lib/errors';
 import { purgeExpiredClientTrash } from '../services/client-trash-operations';
-import { isTrashCleanupDue, markTrashCleanupDone, TRASH_CLEANUP_INTERVAL_MS } from '../lib/cleanup-schedule';
+import { isTrashCleanupDue, markTrashCleanupDone, TRASH_CLEANUP_CHECK_MS } from '../lib/cleanup-schedule';
 
 const BACKLOG_RETRY_MS = 60_000;
 
@@ -30,7 +30,7 @@ export function TrashAutoDeletion() {
       if (!isTrashCleanupDue(browserStorage(), days)) { setCleanupError(''); return; }
       running.current = true;
       try {
-        const hasMore = await purgeExpiredClientTrash(controller.signal);
+        const hasMore = await purgeExpiredClientTrash(controller.signal, days);
         if (controller.signal.aborted) return;
         setCleanupError('');
         // A full batch means a backlog: continue soon instead of waiting a whole interval.
@@ -41,7 +41,8 @@ export function TrashAutoDeletion() {
       } finally { running.current = false; }
     }
     void clean();
-    const timer = window.setInterval(() => void clean(), TRASH_CLEANUP_INTERVAL_MS);
+    // Cheap local check; a pass (and its Firestore reads) runs only when one is due.
+    const timer = window.setInterval(() => void clean(), TRASH_CLEANUP_CHECK_MS);
     window.addEventListener('online', clean);
     return () => { controller.abort(); window.clearInterval(timer); window.clearTimeout(followUp); window.removeEventListener('online', clean); };
   }, [loading, error, settings.trash.autoDeleteDays]);

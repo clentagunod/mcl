@@ -2,6 +2,7 @@ import { lazy, Suspense } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { RequireAdmin } from './components/RequireAdmin';
 import { LoadingState } from './components/StateMessage';
+import { QuotaFreeze } from './components/QuotaFreeze';
 import { AuthProvider } from './context/AuthProvider';
 
 // Each page is loaded only when it is first opened, which keeps the first load fast.
@@ -44,6 +45,8 @@ export default function App() {
           </Routes>
         </Suspense>
       </AuthProvider>
+      {/* Above every page, the login page included: a used-up free tier stops all of them. */}
+      <QuotaFreeze />
     </BrowserRouter>
   );
 }

@@ -12,16 +12,17 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
     let active = true;
     let initialized = false;
     const stop = subscribeSettings(
-      (settings) => {
-        setState({ settings, loading: false, error: null });
-        if (!initialized && user) {
-          initialized = true;
-          void initializeSettings(user.uid).catch((error) => {
-            if (active) setState((previous) => ({ ...previous, loading: false, error: describeError(error) }));
-          });
-        }
-      },
+      (settings) => setState({ settings, loading: false, error: null }),
       (error) => setState((previous) => ({ ...previous, loading: false, error: describeError(error) })),
+      // The setup transaction reads every settings document, so run it only when one is
+      // actually missing, not on every page load and every newly opened tab.
+      () => {
+        if (initialized || !user) return;
+        initialized = true;
+        void initializeSettings(user.uid).catch((error) => {
+          if (active) setState((previous) => ({ ...previous, loading: false, error: describeError(error) }));
+        });
+      },
     );
     return () => { active = false; stop(); };
   }, [user]);

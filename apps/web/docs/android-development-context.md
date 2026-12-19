@@ -4,6 +4,24 @@ This README is stored under `apps/web/docs` because the current work permits edi
 only under `apps/web`. The Android source has been read for compatibility and remains
 unchanged. This document describes the shared contract and the next Android changes.
 
+## Firestore read budget (payment cache and free-tier freeze)
+
+The web workspace now caches payments per device and reads only changes; see
+[Firestore read budget](./firestore-read-budget.md). Claude Code sessions in the Android
+workspace load [`apps/android/CLAUDE.md`](../../android/CLAUDE.md), which lists what
+reaches the APK automatically and the remaining Android work:
+
+- Corrections now stamp `updatedAt` (shared `updatePayment`). Rebuild the APK together
+  with the website deployment; `mobile/tests/payments.test.ts` expectations need
+  `updatedAt: 'SERVER_TIME'`.
+- Collectors still use `usePaymentFeeds`; switch `CollectorData` to
+  `useSyncedPayments(paymentPlan, { tombstones: false, knownClientIds })`.
+- `mobile/src/payments.ts` reads every receipt of a client before each collector save.
+- Android records a used-up quota but has no freeze notice yet.
+- The native `apps/android2` app re-downloads every client, payment and holiday every
+  15 minutes in the background (`WorkspaceSyncWorker`). One signed-in phone can use up
+  the daily quota by itself; see the read-budget guide.
+
 ## Renewal integration requirement
 
 The web now supports admin-only renewal. **Before collectors service renewed loans,

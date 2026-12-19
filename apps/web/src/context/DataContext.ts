@@ -19,6 +19,18 @@ export interface DataContextValue {
   today: ISODate;
   loading: boolean;
   error: string | null;
+  /** This device's payment cache (see lib/payment-sync.ts). Absent where payments are not cached. */
+  paymentCache?: PaymentCacheStatus;
+}
+
+export interface PaymentCacheStatus {
+  /** When this device last downloaded every payment in scope (ms), or null before the first. */
+  lastFullSyncAt: number | null;
+  /** When this device last confirmed its cache against server counts (ms). */
+  lastVerifiedAt: number | null;
+  rebuilding: boolean;
+  /** Clears this device's payment cache and downloads it again. */
+  rebuild: () => Promise<void>;
 }
 
 export const DataContext = createContext<DataContextValue | null>(null);

@@ -5,8 +5,8 @@ import { buildClientRows } from '../lib/loan';
 import { completeClientRecords, subscribeClients } from '../services/clients';
 import { subscribeCollectors } from '../services/collectors';
 import { subscribeHolidays } from '../services/holidays';
-import { usePaymentFeeds } from '../hooks/usePaymentFeeds';
-import { planPaymentScope, planScopes } from '../lib/payment-scope';
+import { useSyncedPayments } from '../hooks/useSyncedPayments';
+import { planPaymentScope } from '../lib/payment-scope';
 import { DataContext, type DataContextValue } from './DataContext';
 import { useSettings } from './SettingsContext';
 import { describeError } from '../lib/errors';
@@ -23,8 +23,9 @@ export function DataProvider({ children }: { children: ReactNode }) {
   // Payments are scoped by the clients' current loans, so wait for the client list
   // rather than opening a provisional query that would be billed twice.
   const paymentPlan = useMemo(() => (clients.loading ? null : planPaymentScope(clients.data, today)), [clients.loading, clients.data, today]);
-  const paymentScopes = useMemo(() => paymentPlan && planScopes(paymentPlan), [paymentPlan]);
-  const payments = usePaymentFeeds(paymentScopes);
+  const clientIds = useMemo(() => clients.data.map((client) => client.id), [clients.data]);
+  // Served from this device's cache; only changes are read (see lib/payment-sync.ts).
+  const payments = useSyncedPayments(paymentPlan, { knownClientIds: clientIds });
   const settingsState = useSettings();
   const completed = useRef(false);
   const [completionError, setCompletionError] = useState<string | null>(null);
@@ -63,6 +64,12 @@ export function DataProvider({ children }: { children: ReactNode }) {
       loading: clients.loading || payments.loading || collectors.loading || holidays.loading || settingsState.loading,
       error: clients.error ?? payments.error ?? collectors.error ?? holidays.error ?? settingsState.error ?? completionError
         ?? (clients.fresh && payments.fresh && collectors.fresh && holidays.fresh ? null : 'Displayed records are awaiting server confirmation. Payment entry and renewals require confirmed live data.'),
+      paymentCache: {
+        lastFullSyncAt: payments.lastFullSyncAt,
+        lastVerifiedAt: payments.lastVerifiedAt,
+        rebuilding: payments.rebuilding,
+        rebuild: payments.rebuild,
+      },
     }),
     [clients, payments, activePayments, paymentPlan, collectors, holidays, rows, today, completionError, settingsState.loading, settingsState.error],
   );

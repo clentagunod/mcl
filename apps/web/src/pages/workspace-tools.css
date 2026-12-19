@@ -97,6 +97,9 @@
 .settings-maintenance summary .tools-count { margin-left: .4rem; }
 .settings-maintenance[open] summary { margin-bottom: 1rem; }
 .settings-maintenance > .btn { margin-bottom: .5rem; }
+.settings-cache-status { display: grid; grid-template-columns: max-content 1fr; gap: .25rem .9rem; margin: .6rem 0 .85rem; font-size: .8rem; }
+.settings-cache-status dt { color: var(--muted); }
+.settings-cache-status dd { margin: 0; }
 .settings-save-bar.settings-actions { position: sticky; bottom: 16px; display: flex; align-items: center; gap: .6rem; padding: .9rem 1.1rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); box-shadow: 0 6px 24px #0000000a; z-index: 5; }
 .settings-save-state { display: inline-flex; align-items: center; gap: .4rem; color: var(--muted); font-size: .72rem; margin-right: auto; }
 .settings-save-state svg { width: 15px; height: 15px; }

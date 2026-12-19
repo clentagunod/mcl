@@ -123,9 +123,11 @@ const PURGE_BATCH = 25;
  * Bounded, server-confirmed cleanup; the next pass handles any remaining clients.
  * Resolves `true` when a batch was full, i.e. more entries may still be waiting.
  */
-export async function purgeExpiredClientTrash(signal?: AbortSignal): Promise<boolean> {
-  const policy = await getDocFromServer(doc(db, 'settings/Configurations/elements/trashPolicy'));
-  const days = policy.data()?.autoDeleteDays;
+export async function purgeExpiredClientTrash(signal?: AbortSignal, autoDeleteDays?: number): Promise<boolean> {
+  // Callers holding the live, server-confirmed policy pass it to save a read. Each purge
+  // transaction re-checks the policy anyway, so a stale value can never delete early.
+  const days = autoDeleteDays
+    ?? (await getDocFromServer(doc(db, 'settings/Configurations/elements/trashPolicy'))).data()?.autoDeleteDays;
   const trash = collection(db, 'clientTrash');
   const pending = await getDocsFromServer(query(trash, where('status', '==', 'purging'), limit(PURGE_BATCH)));
   const expired = [3, 7, 30].includes(days)

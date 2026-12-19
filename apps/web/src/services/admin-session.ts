@@ -2,6 +2,7 @@ import { onAuthStateChanged, signOut, type User } from 'firebase/auth';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { auth, db } from '../config/firebase';
 import { describeError } from '../lib/errors';
+import { reportQuotaError } from '../lib/quota';
 import { isAdminRole } from '../lib/roles';
 import type { UserProfile } from '../types';
 import type { AuthStatus } from '../context/AuthContext';
@@ -41,7 +42,12 @@ export function watchAdminSession(onState: (state: AdminSession) => void) {
       }
       denial = null;
       onState({ status: 'signedIn', user, profile, accessError: null });
-    }, (error) => deny(describeError(error)));
+    }, (error) => {
+      // A used-up free tier says nothing about this account's access: keep the session
+      // (still unverified, so no data opens) and let the freeze notice explain and retry.
+      if (reportQuotaError(error)) return;
+      deny(describeError(error));
+    });
   });
   return () => { generation++; stopAuth(); stopProfile(); };
 }

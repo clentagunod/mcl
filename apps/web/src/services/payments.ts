@@ -93,6 +93,8 @@ export async function updatePayment(id: string, input: PaymentCorrection, expect
     // date/note corrections are allowed, while increases cannot worsen excess.
     if (input.amount > available && input.amount > current.amount) throw new Error('Amount is more than the remaining payable balance. Refresh the payment history and try again.');
     transaction.update(ref, { amount: input.amount, paymentDate: input.paymentDate, notes,
+      // Lets every device's payment cache pick up this correction (see lib/payment-sync.ts).
+      updatedAt: serverTimestamp(),
       // Clear the legacy Android note alias as well, so clearing notes stays clear.
       ...('note' in source.data() ? { note: deleteField() } : {}),
     });

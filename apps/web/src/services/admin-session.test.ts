@@ -18,9 +18,10 @@ vi.mock('firebase/firestore', () => ({
   },
 }));
 import { watchAdminSession, type AdminSession } from './admin-session';
+import { clearQuotaFreeze, getQuotaFreeze } from '../lib/quota';
 function event(uid: string | null) { fake.auth.currentUser = uid ? { uid } : null; fake.authEvent!(fake.auth.currentUser); }
 const snapshot = (data: Record<string, unknown> | undefined, fromCache = false, hasPendingWrites = false): Snapshot => ({ id: 'admin', metadata: { fromCache, hasPendingWrites }, data: () => data });
-beforeEach(() => { vi.clearAllMocks(); fake.auth.currentUser = null; fake.profiles = []; fake.signOut.mockResolvedValue(undefined); });
+beforeEach(() => { vi.clearAllMocks(); fake.auth.currentUser = null; fake.profiles = []; fake.signOut.mockResolvedValue(undefined); clearQuotaFreeze(); });
 describe('live administrator authorization', () => {
   it.each(['admin', 'developer'])('requires a server-confirmed %s role, supports legacy active flag, and revokes live access', role => {
     const states: AdminSession[] = []; const stop = watchAdminSession(state => states.push(state));
@@ -46,6 +47,20 @@ describe('live administrator authorization', () => {
     stop(); const afterStop = onState.mock.calls.length;
     fake.profiles[1].next(snapshot({ role: 'admin' }));
     expect(onState).toHaveBeenCalledTimes(afterStop); expect(fake.stopAuth).toHaveBeenCalled();
+  });
+  it('freezes on a used-up free tier instead of signing out, but still denies on other errors', () => {
+    const states: AdminSession[] = []; const stop = watchAdminSession(state => states.push(state));
+    event('admin');
+    fake.profiles[0].error(Object.assign(new Error('Quota exceeded.'), { code: 'resource-exhausted' }));
+    expect(fake.signOut).not.toHaveBeenCalled();
+    expect(states.at(-1)).toMatchObject({ status: 'loading', accessError: null });
+    expect(getQuotaFreeze()).not.toBeNull();
+    clearQuotaFreeze();
+    event('admin');
+    fake.profiles[1].error(Object.assign(new Error('denied'), { code: 'permission-denied' }));
+    expect(states.at(-1)?.status).toBe('signedOut');
+    expect(fake.signOut).toHaveBeenCalledOnce();
+    expect(getQuotaFreeze()).toBeNull(); stop();
   });
   it.each([undefined, { role: 'collector', active: true }, { role: 'unexpected' }, { role: 'Developer' }])('rejects unauthorized profiles %j', data => {
     const states: AdminSession[] = []; const stop = watchAdminSession(state => states.push(state));

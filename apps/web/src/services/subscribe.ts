@@ -1,4 +1,5 @@
 import { onSnapshot, type Query, type QueryDocumentSnapshot, type Unsubscribe } from 'firebase/firestore';
+import { reportQuotaError } from '../lib/quota';
 
 /** A live feed: calls `onData` with the full list every time something changes. */
 export interface FeedMetadata { fromCache: boolean; hasPendingWrites: boolean }
@@ -23,6 +24,7 @@ export function subscribeToQuery<T>(
       onData(items, snapshot.metadata);
       if (errors.length) onError(new Error(`${errors.length} invalid record(s) excluded from this view. ${errors[0]} Totals may be incomplete.`));
     },
-    (error) => onError(error),
+    // A used-up free tier freezes the whole workspace (see lib/quota.ts), not just this feed.
+    (error) => { reportQuotaError(error); onError(error); },
   );
 }

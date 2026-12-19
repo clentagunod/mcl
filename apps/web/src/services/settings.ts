@@ -2,6 +2,7 @@ import { collection, doc, onSnapshot, runTransaction, serverTimestamp } from 'fi
 import { db } from '../config/firebase';
 import { DEFAULT_SETTINGS, mergeSettings, validateSettings, type AppSettings } from '../config/settings';
 import { promissoryIdPageError } from '../lib/printables';
+import { reportQuotaError } from '../lib/quota';
 
 const paths = {
   identifiers: ['Configurations', 'identifierPolicy'],
@@ -15,7 +16,16 @@ const paths = {
   schedule: ['Configurations', 'loanSchedule'],
 } as const;
 
-export function subscribeSettings(onData: (settings: AppSettings) => void, onError: (error: unknown) => void) {
+/**
+ * Streams server-confirmed settings. `onMissing` receives the settings keys whose
+ * documents do not exist yet, so callers create defaults only when needed instead of
+ * running a read-heavy setup transaction on every page load.
+ */
+export function subscribeSettings(
+  onData: (settings: AppSettings) => void,
+  onError: (error: unknown) => void,
+  onMissing?: (keys: (keyof typeof paths)[]) => void,
+) {
   const raw: Record<string, unknown> = {};
   const ready = new Set<string>();
   const failed = new Set<string>();
@@ -31,10 +41,14 @@ export function subscribeSettings(onData: (settings: AppSettings) => void, onErr
       }
       ready.add(component);
       if (ready.size === 2 && failed.size === 0) {
-        try { onData(mergeSettings(raw)); } catch (error) { onError(error); }
+        try {
+          onData(mergeSettings(raw));
+          const missing = (Object.keys(paths) as (keyof typeof paths)[]).filter((key) => raw[key] === undefined);
+          if (missing.length) onMissing?.(missing);
+        } catch (error) { onError(error); }
       }
     },
-    (error) => { failed.add(component); onError(error); },
+    (error) => { reportQuotaError(error); failed.add(component); onError(error); },
   ));
   return () => stops.forEach((stop) => stop());
 }

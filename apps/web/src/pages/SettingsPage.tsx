@@ -4,6 +4,7 @@ import { FormField } from '../components/FormField';
 import { PageHeader } from '../components/PageHeader';
 import { PrintLayoutFields } from '../components/PrintLayoutFields';
 import { LoadingState } from '../components/StateMessage';
+import { ConfirmDialog } from '../components/ConfirmDialog';
 import { Icon } from '../components/Icon';
 import { SettingsSwitch } from '../components/SettingsSwitch';
 import { OPTIONAL_CONSOLIDATION_METRICS } from '../config/consolidation-metrics';
@@ -12,6 +13,7 @@ import { useAuth } from '../context/AuthContext';
 import { useData } from '../context/DataContext';
 import { useSettings } from '../context/SettingsContext';
 import { describeError } from '../lib/errors';
+import { formatDateTime } from '../lib/dates';
 import { completeClientRecords } from '../services/clients';
 import { saveSettings } from '../services/settings';
 import { promissoryIdPageError } from '../lib/printables';
@@ -34,7 +36,8 @@ const sections = [
 function SettingsEditor({ saved, unavailable }: { saved: AppSettings; unavailable: boolean }) {
   const { hash } = useLocation();
   const { user } = useAuth();
-  const { clients } = useData();
+  const { clients, paymentCache } = useData();
+  const [confirmRebuild, setConfirmRebuild] = useState(false);
   const [draft, setDraft] = useState(() => structuredClone(saved));
   const [baseline, setBaseline] = useState(() => JSON.stringify(saved));
   const [busy, setBusy] = useState(false);
@@ -115,6 +118,15 @@ function SettingsEditor({ saved, unavailable }: { saved: AppSettings; unavailabl
         <button type="button" className="btn" onClick={complete} disabled={missing === 0}>Complete existing client records ({missing})</button>
         <p className="field-hint">Fill missing client numbers, transaction numbers and daily amounts. Existing records and payment references stay intact.</p>
         </details>
+        {paymentCache && <details className="settings-maintenance"><summary>Payment cache on this device</summary>
+        <p className="field-hint">This device keeps a copy of the payments the workspace needs and downloads only what changed, which keeps database reads low. It downloads everything again every 7 days and checks itself against the server every 3 hours.</p>
+        <dl className="settings-cache-status">
+          <dt>Last full download</dt><dd>{formatDateTime(paymentCache.lastFullSyncAt === null ? null : new Date(paymentCache.lastFullSyncAt))}</dd>
+          <dt>Last check</dt><dd>{formatDateTime(paymentCache.lastVerifiedAt === null ? null : new Date(paymentCache.lastVerifiedAt))}</dd>
+        </dl>
+        <button type="button" className="btn" onClick={() => setConfirmRebuild(true)} disabled={paymentCache.rebuilding}>{paymentCache.rebuilding ? 'Rebuilding payment cache…' : 'Rebuild payment cache'}</button>
+        <p className="field-hint">Use this only if payments look wrong after edits made outside this app, for example in the database console.</p>
+        </details>}
       </fieldset>
 
       <fieldset id="settings-payments" className="card settings-section" disabled={busy || unavailable}>
@@ -242,6 +254,11 @@ function SettingsEditor({ saved, unavailable }: { saved: AppSettings; unavailabl
         <button className="btn" type="button" disabled={busy || unavailable} onClick={() => { setDraft(structuredClone(DEFAULT_SETTINGS)); setMessage('Default values loaded. Save settings to apply them.'); }}>Restore defaults</button>
       </div>
       </div>
+      {confirmRebuild && paymentCache && <ConfirmDialog title="Rebuild payment cache"
+        message="This device will download every payment in scope again. That costs one database read per payment, the same as a first visit. Other devices are not affected."
+        confirmLabel="Rebuild cache"
+        onConfirm={async () => { await paymentCache.rebuild(); setMessage('Payment cache rebuilt from the server on this device.'); }}
+        onClose={() => setConfirmRebuild(false)} />}
     </form>
   );
 }

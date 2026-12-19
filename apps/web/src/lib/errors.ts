@@ -15,6 +15,8 @@ const MESSAGES: Record<string, string> = {
   'permission-denied':
     'You do not have permission to complete this action. Please contact your administrator.',
   unavailable: 'Cannot reach the server right now. Check your internet connection.',
+  // Kept free of product names so the Android app's error filter shows it unchanged.
+  'resource-exhausted': "You have used up today's free tier quota (Spark plan). The workspace resumes after the daily reset.",
 };
 
 /** Turns any thrown value into a message that is safe and useful to show to the admin. */
